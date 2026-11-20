@@ -219,7 +219,11 @@
       body = '<div class="notice">' + icon('chart') + '<div><strong>Projeção de conferência</strong><p>' + escape(metrics?.methodology || 'Os indicadores dependem dos registros confirmados no escopo autorizado.') + '</p></div></div>' +
         '<section class="card"><div class="card-head"><div><h2>Avaliação da área de Computação</h2><p>Ficha profissional · CAPES</p></div>' +
         '<label class="filter"><span class="sr-only">Ciclo</span><select id="cycle"><option' + (state.cycle === '2025–2028' ? ' selected' : '') + '>2025–2028</option><option' + (state.cycle === '2021–2024' ? ' selected' : '') + '>2021–2024</option></select></label></div>' +
-        '<div class="dossier-strip"><div><small>Média de permanentes</small><strong>' + (denom == null ? '—' : count(denom)) + '</strong></div><div><small>Produções bibliográficas</small><strong>' + count(metrics?.production?.bibliographic) + '</strong></div><div><small>Produções técnicas</small><strong>' + count(metrics?.production?.technical) + '</strong></div></div>' +
+        '<div class="dossier-strip"><div><small>Média de permanentes</small><strong>' + (denom == null ? '—' : count(denom)) +
+        '</strong></div><div><small>Produções bibliográficas</small><strong>' + count(metrics?.production?.bibliographic) +
+        '</strong><small>' + (metrics?.targets?.bibliographic == null ? 'Seleção 4N a conferir' : 'Referência 4N: ' + count(metrics.targets.bibliographic)) +
+        '</small></div><div><small>Produções técnicas</small><strong>' + count(metrics?.production?.technical) +
+        '</strong><small>' + (metrics?.targets?.technical == null ? 'Seleção M a conferir' : 'Referência M: ' + count(metrics.targets.technical)) + '</small></div></div>' +
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Critério</th><th>Indicador</th><th>Valor</th><th>Fonte</th></tr></thead><tbody>' +
         (metrics?.indicators || []).map(item => '<tr><td>' + escape(item.id) + '</td><td><strong>' + escape(item.label) + '</strong></td><td>' +
           (item.value == null ? 'A conferir' : count(item.value)) + '</td><td>' + escape(item.source) + '</td></tr>').join('') + '</tbody></table></div></section>';
@@ -320,12 +324,20 @@
         '</dl></section>';
       if (record.status) body += '<p class="muted detail-section">Protocolo ' + escape(record.id) + ' · versão ' + count(record.version) + '</p>';
     }
+    const snapshot = collection === 'snapshots' ? readSnapshot(record) : null;
+    if (snapshot) {
+      body += '<section class="detail-section"><h3>Indicadores na data de corte</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Critério</th><th>Indicador</th><th>Valor</th></tr></thead><tbody>' +
+        snapshot.indicators.map(item => '<tr><td>' + escape(item.id) + '</td><td>' + escape(item.label) + '</td><td>' +
+          (item.value == null ? 'A conferir' : count(item.value)) + '</td></tr>').join('') + '</tbody></table></div></section>';
+    }
     const evidence = state.records.evidence.filter(item => item.collection === collection && item.recordId === record.id);
     if (evidence.length || canAttach(collection, record)) {
       body += '<section class="detail-section"><h3>Evidências</h3>' + evidence.map(item => button('open-evidence', item.name, 'download', 'ghost sm', rowAction('evidence', item.id))).join('') +
         (canAttach(collection, record) ? '<form class="upload-form" id="upload-form" ' + attrs + '><label class="field"><span>Anexar PDF, PNG ou JPEG de até 5 MB</span><input name="file" type="file" accept=".pdf,.png,.jpg,.jpeg" required></label><button class="button secondary sm">Enviar evidência</button><p class="form-error" hidden role="alert"></p></form>' : '') + '</section>';
     }
     let actions = (allowed && !terminal && !approved && !frozen) ? button('edit', 'Editar registro', 'edit', 'primary', attrs) : '';
+    if (snapshot) actions += button('download-snapshot', 'Exportar fechamento', 'download', 'secondary', attrs);
+    if (collection === 'events' && calendarEligible(record)) actions += button('download-event', 'Baixar para agenda', 'calendar', 'secondary', attrs);
     if (staff.includes(role()) && acted(collection) && record.version > 1) actions += button('history', 'Versões', 'clock', 'secondary', attrs);
     if (collection === 'students' && canCreate('credits')) actions += button('new', 'Lançar crédito oficial', 'plus', 'secondary', rowAction('credits', '') + ' data-default-studentid="' + escape(record.id) + '"');
     if (collection === 'plans') {
@@ -515,11 +527,35 @@
     download(new Blob(['\ufeff' + lines.map(line => line.map(safe).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), filename);
   }
 
-  function exportCSV() {
-    const metrics = state.metrics.capes;
+  function exportCSV(metrics = state.metrics.capes, filename = 'ppges-indicadores-' + metrics.cycle + '.csv') {
     makeCSV([['Ciclo', 'Data de corte', 'Identificador', 'Indicador', 'Valor', 'Fonte'],
       ...metrics.indicators.map(item => [metrics.cycle, metrics.date, item.id, item.label, item.value ?? 'A conferir', item.source])],
-    'ppges-indicadores-' + metrics.cycle + '.csv');
+    filename);
+  }
+
+  function readSnapshot(record) {
+    try {
+      const data = JSON.parse(record.summary);
+      return Array.isArray(data.indicators) ? data : null;
+    } catch { return null; }
+  }
+
+  function calendarEligible(record) {
+    return ['Qualificação', 'Defesa', 'Seminário de andamento', 'Seminário'].includes(record.type) &&
+      ['Planejado', 'Confirmado'].includes(record.status) && /^\d{4}-\d{2}-\d{2}$/.test(record.date || '');
+  }
+
+  function exportEvent(record) {
+    if (!calendarEligible(record)) return;
+    const format = value => value.replaceAll('-', '');
+    const safe = value => String(value).replace(/\\/g, '\\\\').replace(/\r?\n|\r/g, '\\n').replace(/[,;]/g, '\\$&');
+    const milliseconds = Date.parse((record.endDate || record.date) + 'T00:00:00Z') + 86400000;
+    const end = format(new Date(milliseconds).toISOString().slice(0, 10));
+    const fields = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SIGA PPGES//Calendario academico//PT-BR', 'BEGIN:VEVENT',
+      'UID:' + encodeURIComponent(record.id) + '@siga-ppges', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d{3}/g, ''),
+      'DTSTART;VALUE=DATE:' + format(record.date), 'DTEND;VALUE=DATE:' + end, 'SUMMARY:' + safe(record.type),
+      'CLASS:PRIVATE', 'END:VEVENT', 'END:VCALENDAR', ''];
+    download(new Blob([fields.join('\r\n')], { type: 'text/calendar;charset=utf-8' }), 'ppges-marco.ics');
   }
 
   function exportPortfolio() {
@@ -682,7 +718,12 @@
       const bytes = Uint8Array.from(atob(file.contentBase64), value => value.charCodeAt(0));
       download(new Blob([bytes], { type: file.mimeType }), file.name);
     },
-    export: exportCSV,
+    export: () => exportCSV(),
+    'download-snapshot': (target, collection, record) => {
+      const snapshot = readSnapshot(record);
+      if (snapshot) exportCSV(snapshot, 'ppges-fechamento-' + snapshot.date + '.csv');
+    },
+    'download-event': (target, collection, record) => exportEvent(record),
     'export-portfolio': exportPortfolio,
     refresh: async () => { await sync(); dialog.close(); toast('Dados atualizados.'); },
     'confirm-reset': () => showDialog('Restaurar dados de exemplo?', '<p>Isso apaga as alterações de demonstração feitas nesta sessão.</p>',
