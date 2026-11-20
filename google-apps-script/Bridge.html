@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Conexão institucional PPGES</title>
+</head>
+<body>
+<script>
+  'use strict';
+  const origin = <?!= JSON.stringify(origin) ?>;
+  const channel = <?!= JSON.stringify(channel) ?>;
+  const pending = new Set();
+
+  if (window.top !== window) {
+    window.addEventListener('message', event => {
+      if (event.origin !== origin || event.source !== window.top) return;
+      const message = event.data;
+      if (!message || message.type !== 'ppges:request' || message.channel !== channel ||
+          typeof message.id !== 'string' || !/^[\w.:-]{1,120}$/.test(message.id) ||
+          pending.has(message.id) || pending.size >= 20) return;
+      pending.add(message.id);
+      const reply = result => {
+        pending.delete(message.id);
+        window.top.postMessage({ type: 'ppges:response', channel, id: message.id, result }, origin);
+      };
+      google.script.run
+        .withSuccessHandler(reply)
+        .withFailureHandler(() => reply({
+          ok: false,
+          error: { code: 'SERVICE_ERROR', message: 'O serviço Google não concluiu a operação.' }
+        }))
+        .api({
+          origin,
+          channel,
+          operation: message.operation,
+          payload: message.payload || {},
+          session: message.session || '',
+          role: message.role || ''
+        });
+    });
+    window.top.postMessage({ type: 'ppges:ready', channel }, origin);
+  }
+</script>
+</body>
+</html>

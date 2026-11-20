@@ -1,0 +1,67 @@
+name: Publicar SIGA no GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ppges-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Verificar domínio e preparar a interface
+        env:
+          PPGES_APPS_SCRIPT_URL: ${{ vars.PPGES_APPS_SCRIPT_URL }}
+          PPGES_OAUTH_CLIENT_ID: ${{ vars.PPGES_OAUTH_CLIENT_ID }}
+          PPGES_WORKSPACE_DOMAIN: ${{ vars.PPGES_WORKSPACE_DOMAIN }}
+        run: |
+          node --test tests/*.test.cjs
+          mkdir -p _site
+          cp index.html _site/
+          cp -R assets css js _site/
+          node <<'NODE'
+          const fs = require('node:fs');
+          const appsScriptUrl = (process.env.PPGES_APPS_SCRIPT_URL || '').trim();
+          const oauthClientId = (process.env.PPGES_OAUTH_CLIENT_ID || '').trim();
+          const workspaceDomain = (process.env.PPGES_WORKSPACE_DOMAIN || '').trim() || 'unipampa.edu.br';
+          if (Boolean(appsScriptUrl) !== Boolean(oauthClientId)) {
+            throw new Error('Configure a URL do Apps Script e o ID OAuth juntos.');
+          }
+          if (appsScriptUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(appsScriptUrl)) {
+            throw new Error('Informe uma URL /exec válida.');
+          }
+          if (oauthClientId && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(oauthClientId)) {
+            throw new Error('Informe um ID OAuth de aplicativo web válido.');
+          }
+          if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(workspaceDomain)) {
+            throw new Error('Informe um domínio Google Workspace válido.');
+          }
+          const config = { appsScriptUrl, oauthClientId, workspaceDomain, demo: !appsScriptUrl };
+          fs.writeFileSync('_site/config.js', 'window.PPGES_CONFIG = Object.freeze(' + JSON.stringify(config) + ');\n');
+          NODE
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar artefato
+        id: deployment
+        uses: actions/deploy-pages@v4

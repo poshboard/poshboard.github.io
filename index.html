@@ -1,1 +1,41 @@
-index.html
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sistema Integrado de Gestão Acadêmica do Programa de Pós-Graduação em Engenharia de Software da UNIPAMPA.">
+  <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin">
+  <title>SIGA · PPGES | Gestão Acadêmica</title>
+  <link rel="icon" href="assets/ppges-vertical.png" type="image/png">
+  <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="config.js" defer></script>
+  <script src="js/domain.js" defer></script>
+  <script src="js/data.js" defer></script>
+  <script src="js/service.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script src="js/imports.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Ir para o conteúdo</a>
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+      <a class="brand" href="#overview" aria-label="PPGES, início">
+        <img src="assets/ppges-horizontal.png" alt="PPGES — Programa de Pós-Graduação em Engenharia de Software">
+        <span class="brand-caption">GESTÃO ACADÊMICA</span>
+      </a>
+      <nav class="nav" id="navigation"></nav>
+      <div class="sidebar-foot" id="sidebar-foot"></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar" id="topbar"></header>
+      <main class="content" id="main-content" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog class="dialog" id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>Ative o JavaScript para acessar o SIGA PPGES.</noscript>
+</body>
+</html>
